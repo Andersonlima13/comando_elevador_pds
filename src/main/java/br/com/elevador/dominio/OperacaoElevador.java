@@ -2,6 +2,7 @@ package br.com.elevador.dominio;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class OperacaoElevador {
     private MecanismoElevador mecanismoElevador;
@@ -15,6 +16,22 @@ public class OperacaoElevador {
             throw new IllegalArgumentException("MecanismoElevador não pode ser nulo.");
         }
         this.mecanismoElevador = mecanismoElevador;
+    }
+
+    public static MecanismoElevador criarMecanismo(String nomeAlgoritmo) {
+        if (nomeAlgoritmo == null || nomeAlgoritmo.isBlank()) {
+            return new MecanismoScan();
+        }
+        String chave = nomeAlgoritmo.trim().toUpperCase(Locale.ROOT);
+        return switch (chave) {
+            case "SCAN", "ELEVATOR" -> new MecanismoScan();
+            case "FCFS", "FIFO" -> new MecanismoFcfs();
+            case "SSTF" -> new MecanismoSstf();
+            case "SUBIDA_PRIMEIRO", "SUBIDAPRIMEIRO", "LOOK" -> new MecanismoSubidaPrimeiro();
+            default -> throw new IllegalArgumentException(
+                    "Algoritmo de escalonamento desconhecido: " + nomeAlgoritmo
+                            + ". Opções válidas: SCAN, FCFS, SSTF, SUBIDA_PRIMEIRO.");
+        };
     }
 
     public synchronized void configurarMecanismoElevador(
@@ -33,6 +50,15 @@ public class OperacaoElevador {
             List<RequisicaoElevador> requisicoes,
             int andarAtual,
             DirecaoElevador sentidoAtual) {
+        return calcularOrdemPrioritaria(requisicoes, andarAtual, sentidoAtual,
+                inferirUltimoAndar(requisicoes));
+    }
+
+    public List<RequisicaoElevador> calcularOrdemPrioritaria(
+            List<RequisicaoElevador> requisicoes,
+            int andarAtual,
+            DirecaoElevador sentidoAtual,
+            Integer ultimoAndar) {
 
         if (requisicoes == null || requisicoes.isEmpty()) {
             return new ArrayList<>();
@@ -43,44 +69,82 @@ public class OperacaoElevador {
         int andarReferencia = andarAtual;
         DirecaoElevador sentido = sentidoAtual;
 
-        if (sentido == null || sentido == DirecaoElevador.PARADO) {
-            RequisicaoElevador primeira = pendentes.get(0);
-            sentido = mecanismoElevador.definirSentidoInicial(
-                    andarReferencia, primeira.getAndarDesejado());
-        }
-
         while (!pendentes.isEmpty()) {
+            if (sentido == null || sentido == DirecaoElevador.PARADO) {
+                sentido = mecanismoElevador.definirSentidoInicial(
+                        andarReferencia, pendentes.get(0).getAndarDesejado());
+            }
+
             RequisicaoElevador proxima = mecanismoElevador.selecionarProximaRequisicao(
                     pendentes, andarReferencia, sentido);
 
             if (proxima == null) {
-                switch (sentido) {
-                    case SUBINDO -> sentido = DirecaoElevador.DESCENDO;
-                    case DESCENDO -> sentido = DirecaoElevador.SUBINDO;
-                    default -> proxima = pendentes.get(0);
+                if (sentido == DirecaoElevador.SUBINDO || sentido == DirecaoElevador.DESCENDO) {
+                    andarReferencia = registrarExtremoSeNecessario(
+                            ordem, pendentes, andarReferencia, sentido, ultimoAndar);
+                    sentido = inverter(sentido);
+                    proxima = mecanismoElevador.selecionarProximaRequisicao(
+                            pendentes, andarReferencia, sentido);
                 }
-                if (proxima == null) {
-                    continue;
-                }
-                proxima = mecanismoElevador.selecionarProximaRequisicao(
-                        pendentes, andarReferencia, sentido);
                 if (proxima == null) {
                     proxima = pendentes.get(0);
                 }
             }
 
+            int andarAnterior = andarReferencia;
             ordem.add(proxima);
             pendentes.remove(proxima);
             andarReferencia = proxima.getAndarDesejado();
 
-            if (mecanismoElevador.deveInverterSentido(
-                    pendentes, andarReferencia, sentido)) {
-                sentido = sentido == DirecaoElevador.SUBINDO
-                        ? DirecaoElevador.DESCENDO
-                        : DirecaoElevador.SUBINDO;
+            if (andarReferencia > andarAnterior) {
+                sentido = DirecaoElevador.SUBINDO;
+            } else if (andarReferencia < andarAnterior) {
+                sentido = DirecaoElevador.DESCENDO;
+            }
+
+            if (!pendentes.isEmpty()
+                    && (sentido == DirecaoElevador.SUBINDO || sentido == DirecaoElevador.DESCENDO)
+                    && mecanismoElevador.deveInverterSentido(
+                            pendentes, andarReferencia, sentido)) {
+                andarReferencia = registrarExtremoSeNecessario(
+                        ordem, pendentes, andarReferencia, sentido, ultimoAndar);
+                sentido = inverter(sentido);
             }
         }
 
         return ordem;
+    }
+
+    private int registrarExtremoSeNecessario(
+            List<RequisicaoElevador> ordem,
+            List<RequisicaoElevador> pendentes,
+            int andarReferencia,
+            DirecaoElevador sentido,
+            Integer ultimoAndar) {
+        Integer extremo = mecanismoElevador.obterAndarExtremoParaInversao(
+                pendentes, andarReferencia, sentido, 0, ultimoAndar);
+        if (extremo != null && extremo != andarReferencia) {
+            ordem.add(RequisicaoElevador.deslocamentoExtremo(extremo));
+            return extremo;
+        }
+        return andarReferencia;
+    }
+
+    private DirecaoElevador inverter(DirecaoElevador sentido) {
+        return sentido == DirecaoElevador.SUBINDO
+                ? DirecaoElevador.DESCENDO
+                : DirecaoElevador.SUBINDO;
+    }
+
+    private Integer inferirUltimoAndar(List<RequisicaoElevador> requisicoes) {
+        if (requisicoes == null) {
+            return null;
+        }
+        for (RequisicaoElevador requisicao : requisicoes) {
+            if (requisicao != null && requisicao.getCabineElevador() != null) {
+                return requisicao.getCabineElevador().getQuantidadePavimentos() - 1;
+            }
+        }
+        return null;
     }
 }

@@ -63,10 +63,12 @@ CabineElevador ─► GaiolaElevador
 | `GaiolaElevador` | Modelo abstrato: pavimentos, andar, porta, estado e observadores. Garante transições e publica mudanças. |
 | `CabineElevador` | Implementação concreta da gaiola utilizada pelo sistema. |
 | `RegrasElevador` | Regras compartilhadas de validação de pavimentos, andares e porta. |
-| `OperacaoElevador` | Contexto de priorização; mantém o mecanismo ativo e calcula a ordem de pendências. |
+| `OperacaoElevador` | Contexto de priorização; mantém o mecanismo ativo, cria estratégias por nome e calcula a ordem de pendências. |
 | `MecanismoElevador` | Contrato dos algoritmos de priorização. |
-| `MecanismoScan` | Estratégia padrão: atende pedidos no sentido atual e inverte quando não há mais pedidos naquele sentido. |
-| `MecanismoSubidaPrimeiro` | Estratégia alternativa com o mesmo contrato. |
+| `MecanismoScan` | Estratégia padrão (SCAN): atende pedidos no sentido atual, vai ao extremo físico (`0` ou `n - 1`) antes de inverter quando há pendências no sentido oposto e para ao esvaziar a fila. |
+| `MecanismoFcfs` | Estratégia FCFS: atende as requisições na ordem exata de chegada. |
+| `MecanismoSstf` | Estratégia SSTF: atende sempre a requisição mais próxima do andar atual. |
+| `MecanismoSubidaPrimeiro` | Estratégia alternativa (estilo LOOK): atende no sentido atual e inverte sem ir ao extremo físico. |
 | `EstadoElevador`, `ElevadorParado`, `ElevadorSubindo`, `ElevadorDescendo` | Representam os estados possíveis da gaiola. |
 | `EventoElevador` | Fotografia imutável do estado da cabine enviada aos observadores. |
 | `ObservadorElevador` | Contrato de atualização por evento imutável da gaiola. |
@@ -87,7 +89,7 @@ CabineElevador ─► GaiolaElevador
 
 **Problema:** a prioridade pode mudar entre SCAN, FCFS, SSTF ou outro algoritmo sem exigir alteração da central.
 
-**Implementação:** `OperacaoElevador` recebe fila, posição e sentido; delega a escolha de cada próxima solicitação a `MecanismoElevador`. `MecanismoScan` é o padrão e pode ser trocado por `CentralComandos.configurarMecanismoElevador(...)`.
+**Implementação:** `OperacaoElevador` recebe fila, posição e sentido; delega a escolha de cada próxima solicitação a `MecanismoElevador`. `MecanismoScan` é o padrão e pode ser trocado em tempo de execução por `CentralComandos.configurarMecanismoElevador(...)` ou por configuração via `elevador.algoritmo` em `elevador.properties` (`SCAN`, `FCFS`, `SSTF`, `SUBIDA_PRIMEIRO`), resolvido por `OperacaoElevador.criarMecanismo(...)`.
 
 **Desacoplamento:** a central conhece a abstração, não a implementação. Um algoritmo novo só precisa implementar a interface, preservando o fluxo de registro e execução.
 
@@ -154,15 +156,13 @@ src/main/java/br/com/elevador/
 Requer JDK no `PATH`. No PowerShell, na raiz do projeto:
 
 ```powershell
-javac -d out (Get-ChildItem -Recurse -Filter *.java | ForEach-Object { $_.FullName })
+javac -encoding UTF-8 -d out (Get-ChildItem -Path src -Recurse -Filter *.java | ForEach-Object { $_.FullName })
 java -cp out br.com.elevador.app.Main
 ```
 
-O programa solicita os dados de um ou mais usuários, destinos e, depois, a quantidade de pavimentos. Use `fim` ou `parar` para encerrar a coleta.
+O programa permite escolher entre entrada manual pelo terminal (`1`) ou leitura automática do `Solicitacoes.csv` (`2`), usando as configurações de `elevador.properties` (como `elevador.pavimentos` e `elevador.algoritmo`). Na entrada manual, use `fim` ou `parar` para encerrar a coleta.
 
 ## Limitações e próximos passos
 
-- O `MecanismoScan` atende os pedidos no sentido atual, mas o deslocamento até o extremo físico antes da inversão pode ser refinado para representar estritamente a variante formal do SCAN.
-- FCFS e SSTF podem ser criados como novas estratégias de `MecanismoElevador`.
 - Os estados concretos já representam os estados possíveis; regras específicas adicionais podem ser deslocadas gradualmente para seus métodos.
-- Ainda podem ser adicionados cenário por CSV, testes automatizados e interface gráfica.
+- Ainda podem ser adicionados testes automatizados em suíte dedicada (ex.: JUnit), seleção interativa de algoritmo no menu e interface gráfica.

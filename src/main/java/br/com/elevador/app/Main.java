@@ -7,6 +7,7 @@ import br.com.elevador.dominio.CentralComandos;
 import br.com.elevador.dominio.DirecaoElevador;
 import br.com.elevador.dominio.EventoElevador;
 import br.com.elevador.dominio.GaiolaElevador;
+import br.com.elevador.dominio.OperacaoElevador;
 import br.com.elevador.dominio.PortaElevador;
 import br.com.elevador.dominio.RegrasElevador;
 import br.com.elevador.dominio.RequisicaoElevador;
@@ -83,6 +84,8 @@ public class Main {
         CentralComandos central;
         try {
             central = new CentralComandos(regras, quantidadePavimentos, 0);
+            String algoritmo = propriedades.getProperty("elevador.algoritmo", "SCAN");
+            central.configurarMecanismoElevador(OperacaoElevador.criarMecanismo(algoritmo));
         } catch (IllegalArgumentException erro) {
             System.out.println("Erro: " + erro.getMessage());
             return;

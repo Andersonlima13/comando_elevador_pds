@@ -69,7 +69,8 @@ public class ControladorCabine {
     public void processarFilaPrioritaria() {
         DirecaoElevador sentido = estadoParaDirecao();
         List<RequisicaoElevador> ordem = operacaoElevador.calcularOrdemPrioritaria(
-                requisicoes, gaiola.getAndarAtual(), sentido);
+                requisicoes, gaiola.getAndarAtual(), sentido,
+                gaiola.getQuantidadePavimentos() - 1);
         for (RequisicaoElevador requisicao : ordem) {
             atender(requisicao);
         }
@@ -78,6 +79,15 @@ public class ControladorCabine {
     private void atender(RequisicaoElevador requisicao) {
         if (servicoReal == null) {
             throw new IllegalStateException("Serviço real não foi configurado na cabine.");
+        }
+        if (requisicao.isDeslocamentoExtremo()) {
+            usuarioEmAtendimento = null;
+            andarDestinoEmAtendimento = null;
+            gaiola.configurarAtendimento(null, null);
+            servicoReal.requisitarElevador(requisicao.getAndarDesejado());
+            historicoInteracoes.add("Inversão de sentido no extremo físico: andar "
+                    + requisicao.getAndarDesejado() + ".");
+            return;
         }
         usuarioEmAtendimento = requisicao.getNomeUsuario() == null
                 ? "Usuário" : requisicao.getNomeUsuario();
